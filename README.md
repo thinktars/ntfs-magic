@@ -49,6 +49,37 @@ swift test -Xswiftc -warnings-as-errors
 
 Optional script flags: `./script/build_and_run.sh --verify`, `--logs`, `--debug`.
 
+### Local Machine Configuration (`signing.local.env`)
+To keep personal bundle identifiers and code-signing identities out of git while preserving macOS **Full Disk Access (TCC)** across rebuilds (including when running builds via local coding agents):
+
+```bash
+cp signing.local.env.example signing.local.env
+```
+
+Edit `signing.local.env` with your local `BUNDLE_ID` and `SIGN_IDENTITY` (from `security find-identity -v -p codesigning`). `signing.local.env` is gitignored and automatically sourced by `./script/build_and_run.sh`. Without it, the script defaults to `BUNDLE_ID="io.ntfsmagic.app"` and auto-detects an `Apple Development` certificate or falls back to ad-hoc signing.
+
+## Packaging as an Installable DMG
+
+Building from source works locally without a paid Apple Developer account. To ship **NTFS Magic** as a drag-and-drop `.dmg` that opens cleanly on other Macs without Gatekeeper warnings, you will need:
+
+1. **Developer ID Application certificate (paid Apple Developer Program):**
+   - Set `SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"` in `signing.local.env`.
+   - `script/build_and_run.sh` automatically enables hardened runtime (`--options runtime --timestamp`) for `Developer ID Application` identities when signing `NTFSMagic`, `ntfs-magic-fdmount`, and `ntfs-3g-fskit`.
+2. **Self-contained dynamic libraries for `ntfs-3g-fskit`:**
+   - The local dev build links `ntfs-3g-fskit` against Homebrew's `libintl.8.dylib` (`gettext`) and `/usr/local/lib/libfuse.2.dylib` (`macFUSE 5`).
+   - For a portable `.dmg`, bundle `libintl.8.dylib` into `Contents/Frameworks/` and rewrite its load path with `install_name_tool` (or build `ntfs-3g` with `--disable-nls`), and build a universal (`arm64` + `x86_64`) binary if targeting Intel Macs as well.
+3. **Create, sign, and notarize the `.dmg`:**
+   - Package `dist/NTFSMagic.app` plus an `/Applications` symlink using `create-dmg` or `hdiutil create`.
+   - Notarize with `xcrun notarytool submit NTFSMagic.dmg --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" --wait` and staple with `xcrun stapler staple NTFSMagic.dmg`.
+4. **End-user runtime requirements:**
+   - Users still need **macFUSE 5** installed (with its File System Extensions enabled in *System Settings → Login Items & Extensions*) and must grant **Full Disk Access** to `NTFSMagic.app` once after dragging it to `/Applications`.
+
+## Credits & License
+
+- App source is licensed under the MIT License (see [LICENSE](LICENSE)).
+- Uses upstream [`tuxera/ntfs-3g`](https://github.com/tuxera/ntfs-3g) (GPL-2.0-or-later) compiled locally by `vendor/build-ntfs-3g.sh`.
+- The macOS FSKit unprivileged `/dev/fd` mounting patch (`vendor/ntfs-3g-fskit.patch`) is inspired by [`zgbl/OpenNTFS`](https://github.com/zgbl/OpenNTFS).
+
 ### One-Time macOS Permission Setup
 Grant **Full Disk Access** to `dist/NTFSMagic.app` in **System Settings → Privacy & Security → Full Disk Access**, then quit and reopen **NTFS Magic** (the app's setup banner includes one-click buttons to open Full Disk Access settings and reveal the app bundle in Finder).
 
