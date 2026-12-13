@@ -227,7 +227,9 @@ public enum DiskutilPlistParser {
         }()
 
         let totalBytes = info.totalSize ?? info.volumeSize ?? info.size ?? 0
-        let freeBytes = info.freeSpace ?? info.volumeFreeSpace
+        let freeBytes: Int64? = mountState == .unmounted
+            ? nil
+            : (info.freeSpace ?? info.volumeFreeSpace)
         let isInternal = info.isInternal ?? false
         let isEjectable = info.ejectable ?? !isInternal
 

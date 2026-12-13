@@ -52,6 +52,7 @@ private actor MockMountController: MountControlling {
         let options: MountOptions
         let uid: UInt32
         let gid: UInt32
+        let recoverDirtyVolume: Bool
     }
 
     var readWriteResult: Result<CommandOutcome, any Error> = .success(
@@ -106,7 +107,8 @@ private actor MockMountController: MountControlling {
         ntfs3gPath: String,
         options: MountOptions,
         uid: UInt32,
-        gid: UInt32
+        gid: UInt32,
+        recoverDirtyVolume: Bool
     ) async throws -> CommandOutcome {
         readWriteCalls.append(
             ReadWriteCall(
@@ -114,7 +116,8 @@ private actor MockMountController: MountControlling {
                 ntfs3gPath: ntfs3gPath,
                 options: options,
                 uid: uid,
-                gid: gid
+                gid: gid,
+                recoverDirtyVolume: recoverDirtyVolume
             )
         )
         readWriteStarted?.resume()
@@ -281,11 +284,17 @@ struct VolumeStoreLogicTests {
         #expect(calls[0].uid == 501)
         #expect(calls[0].gid == 20)
         #expect(calls[0].options.noAppleDouble == false)
+        #expect(calls[0].recoverDirtyVolume == false)
+
+        await store.mountReadWrite(roVolume, recoverDirtyVolume: true)
+        let recoveryCalls = await controller.readWriteCalls
+        #expect(recoveryCalls.count == 2)
+        #expect(recoveryCalls[1].recoverDirtyVolume == true)
 
         #expect(store.lastError == nil)
         #expect(store.isBusy(roVolume) == false)
         #expect(store.volumes.first?.mountState == .readWrite)
-        #expect(store.logs.count == 1)
+        #expect(store.logs.count == 2)
         #expect(store.logs.first?.level == .success)
     }
 

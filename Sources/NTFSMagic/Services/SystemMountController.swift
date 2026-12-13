@@ -13,7 +13,8 @@ struct SystemMountController: MountControlling, Sendable {
         ntfs3gPath: String,
         options: MountOptions,
         uid: UInt32,
-        gid: UInt32
+        gid: UInt32,
+        recoverDirtyVolume: Bool
     ) async throws -> CommandOutcome {
         let existingEntries = Set((try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? [])
 
@@ -23,7 +24,8 @@ struct SystemMountController: MountControlling, Sendable {
             options: options,
             uid: uid,
             gid: gid,
-            existingEntriesAtVolumes: existingEntries
+            existingEntriesAtVolumes: existingEntries,
+            recoverDirtyVolume: recoverDirtyVolume
         )
 
         let result = try await runElevated(

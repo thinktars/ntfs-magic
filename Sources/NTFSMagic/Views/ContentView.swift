@@ -6,6 +6,7 @@ struct ContentView: View {
     let store: VolumeStore
 
     @State private var isShowingLogSheet = false
+    @State private var pendingDirtyRecoveryVolume: NTFSVolume?
 
     private var needsSetupBanner: Bool {
         !store.dependencyStatus.isReady(for: store.options.backend)
@@ -68,6 +69,24 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingLogSheet) {
             LogSheetView(store: store)
+        }
+        .confirmationDialog(
+            "Clear Dirty NTFS State?",
+            isPresented: Binding(
+                get: { pendingDirtyRecoveryVolume != nil },
+                set: { if !$0 { pendingDirtyRecoveryVolume = nil } }
+            ),
+            presenting: pendingDirtyRecoveryVolume
+        ) { volume in
+            Button("Clear Dirty State & Mount Read-Write") {
+                pendingDirtyRecoveryVolume = nil
+                Task { await store.mountReadWrite(volume, recoverDirtyVolume: true) }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDirtyRecoveryVolume = nil
+            }
+        } message: { volume in
+            Text("This runs ntfsfix -d and mounts \(volume.volumeName) with remove_hiberfile. It is safe for external data drives, but discards any saved Windows hibernation state on a Windows boot drive.")
         }
     }
 
@@ -157,12 +176,21 @@ struct ContentView: View {
                 }
 
                 if case .windowsHibernatedOrDirty = error, let volume = store.lastErrorVolume {
-                    Button("Mount Read-Only") {
-                        Task { await store.mountReadOnly(volume) }
+                    Button("Clear Dirty State & Mount RW") {
+                        pendingDirtyRecoveryVolume = volume
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(store.isBusy(volume))
+
+                    if volume.mountState == .unmounted {
+                        Button("Mount Read-Only") {
+                            Task { await store.mountReadOnly(volume) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(store.isBusy(volume))
+                    }
                 }
 
                 if case .volumeBusy = error, let volume = store.lastErrorVolume {

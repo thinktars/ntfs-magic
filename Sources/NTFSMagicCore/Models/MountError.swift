@@ -26,7 +26,7 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
         case .fskitExtensionDisabled:
             return "File System Extension Disabled"
         case .windowsHibernatedOrDirty(let name):
-            return "\(name) Was Hibernated by Windows"
+            return "\(name) Needs Dirty State Cleared"
         case .volumeBusy(let name):
             return "\(name) Is Currently In Use"
         case .invalidDeviceIdentifier:
@@ -47,7 +47,7 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
         case .fskitExtensionDisabled(let detail):
             return "Enable macFUSE in System Settings → General → Login Items & Extensions → File System Extensions, then try again. (\(detail))"
         case .windowsHibernatedOrDirty(let name):
-            return "Refused to mount \(name) read-write to protect your data. Windows Fast Startup or hibernation left the NTFS journal dirty. Boot Windows and perform a full Restart or Shut Down with Fast Startup off."
+            return "\(name) has an unclean NTFS journal or Windows Fast Startup metadata cache, so ntfs-3g refused a default read-write mount. For an external data drive, click “Clear Dirty State & Mount RW” below."
         case .volumeBusy(let name):
             return "Close any Finder windows, Terminal sessions, or apps using \(name) and try again."
         case .invalidDeviceIdentifier(let value):

@@ -231,6 +231,8 @@ struct DiskutilPlistParserTests {
             <string>NTFS</string>
             <key>FilesystemType</key>
             <string>ntfs</string>
+            <key>FreeSpace</key>
+            <integer>0</integer>
             <key>Internal</key>
             <false/>
             <key>MountPoint</key>
@@ -261,6 +263,8 @@ struct DiskutilPlistParserTests {
         #expect(volume?.mountPoint == nil)
         #expect(volume?.activeFilesystemType == nil)
         #expect(volume?.freeBytes == nil)
+        #expect(volume?.usedBytes == nil)
+        #expect(volume?.usedFraction == nil)
     }
 
     @Test("Recognizes MBR Windows_NTFS volume mounted via FUSE even when FilesystemType is omitted")

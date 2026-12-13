@@ -43,7 +43,8 @@ public enum MountCommandBuilder {
         volumeName: String,
         options: MountOptions,
         uid: UInt32,
-        gid: UInt32
+        gid: UInt32,
+        recoverDirtyVolume: Bool = false
     ) -> String {
         let safeVolumeName = sanitizedVolnameOptionValue(volumeName)
         var parts: [String] = []
@@ -74,8 +75,19 @@ public enum MountCommandBuilder {
         if options.windowsNames {
             parts.append("windows_names")
         }
+        if recoverDirtyVolume {
+            parts.append("remove_hiberfile")
+            parts.append("recover")
+        }
 
         return parts.joined(separator: ",")
+    }
+
+    public static func siblingNTFSFixPath(forNTFS3GPath ntfs3gPath: String) -> String {
+        URL(fileURLWithPath: ntfs3gPath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("ntfsfix")
+            .path
     }
 
     public static func buildElevatedReadWriteScript(
@@ -84,7 +96,8 @@ public enum MountCommandBuilder {
         options: MountOptions,
         uid: UInt32,
         gid: UInt32,
-        existingEntriesAtVolumes: Set<String> = []
+        existingEntriesAtVolumes: Set<String> = [],
+        recoverDirtyVolume: Bool = false
     ) throws -> String {
         guard isValidDeviceNode(volume.deviceNode) else {
             throw MountError.invalidDeviceIdentifier(volume.deviceNode)
@@ -110,10 +123,12 @@ public enum MountCommandBuilder {
             volumeName: volume.volumeName,
             options: options,
             uid: uid,
-            gid: gid
+            gid: gid,
+            recoverDirtyVolume: recoverDirtyVolume
         )
         let quotedOptions = shellQuote(optionsString)
 
+        let wasMounted = currentMountPoint != nil || volume.mountState != .unmounted
         var lines: [String] = ["set -e"]
 
         if let currentMountPoint {
@@ -123,11 +138,19 @@ public enum MountCommandBuilder {
             lines.append("/usr/sbin/diskutil unmount \(quotedDevice) || /sbin/umount \(quotedDevice)")
         }
 
+        if recoverDirtyVolume {
+            let quotedNTFSFix = shellQuote(siblingNTFSFixPath(forNTFS3GPath: trimmedBinary))
+            lines.append("if [ -x \(quotedNTFSFix) ]; then \(quotedNTFSFix) -d \(quotedDevice) || true; fi")
+        }
+
         lines.append("/bin/mkdir -p \(quotedTarget)")
         lines.append("status=0")
         lines.append("\(quotedBinary) \(quotedDevice) \(quotedTarget) -o \(quotedOptions) || status=$?")
         lines.append("if [ \"$status\" -ne 0 ]; then")
         lines.append("  /bin/rmdir \(quotedTarget) 2>/dev/null || true")
+        if wasMounted {
+            lines.append("  /usr/sbin/diskutil mount \(quotedDevice) >/dev/null 2>&1 || true")
+        }
         lines.append("  exit \"$status\"")
         lines.append("fi")
 

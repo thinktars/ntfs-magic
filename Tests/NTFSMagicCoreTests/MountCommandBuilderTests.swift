@@ -226,4 +226,39 @@ struct MountCommandBuilderTests {
                 == "do shell script \"set -e\\necho \\\"hello\\\" '\\\\''\" with administrator privileges"
         )
     }
+
+    @Test("Builds dirty-volume recovery script with ntfsfix -d, remove_hiberfile, and RO restore on failure")
+    func buildsDirtyRecoveryAndRestoreScript() throws {
+        let volume = NTFSVolume(
+            bsdName: "disk13s2",
+            deviceNode: "/dev/disk13s2",
+            parentWholeDisk: "disk13",
+            volumeName: "Seagate Backup Plus Drive",
+            mountPoint: "/Volumes/Seagate Backup Plus Drive",
+            mountState: .readOnly,
+            totalBytes: 4_000_650_883_072
+        )
+
+        let defaultScript = try MountCommandBuilder.buildElevatedReadWriteScript(
+            volume: volume,
+            ntfs3gPath: "/opt/homebrew/bin/ntfs-3g",
+            options: MountOptions(),
+            uid: 501,
+            gid: 20
+        )
+        #expect(!defaultScript.contains("ntfsfix"))
+        #expect(!defaultScript.contains("remove_hiberfile"))
+        #expect(defaultScript.contains("/usr/sbin/diskutil mount '/dev/disk13s2' >/dev/null 2>&1 || true"))
+
+        let recoveryScript = try MountCommandBuilder.buildElevatedReadWriteScript(
+            volume: volume,
+            ntfs3gPath: "/opt/homebrew/bin/ntfs-3g",
+            options: MountOptions(),
+            uid: 501,
+            gid: 20,
+            recoverDirtyVolume: true
+        )
+        #expect(recoveryScript.contains("'/opt/homebrew/bin/ntfsfix' -d '/dev/disk13s2'"))
+        #expect(recoveryScript.contains("remove_hiberfile,recover"))
+    }
 }

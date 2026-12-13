@@ -16,7 +16,8 @@ public protocol MountControlling: Sendable {
         ntfs3gPath: String,
         options: MountOptions,
         uid: UInt32,
-        gid: UInt32
+        gid: UInt32,
+        recoverDirtyVolume: Bool
     ) async throws -> CommandOutcome
 
     func mountReadOnly(volume: NTFSVolume) async throws -> CommandOutcome

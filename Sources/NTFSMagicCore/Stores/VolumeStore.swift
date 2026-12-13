@@ -51,6 +51,8 @@ public final class VolumeStore {
             isRefreshing = activeRefreshCount > 0
         }
 
+        await refreshEnvironment()
+
         do {
             let discovered = try await discovery.discoverVolumes()
             volumes = Self.sortVolumes(discovered)
@@ -74,7 +76,7 @@ public final class VolumeStore {
         )
     }
 
-    public func mountReadWrite(_ volume: NTFSVolume) async {
+    public func mountReadWrite(_ volume: NTFSVolume, recoverDirtyVolume: Bool = false) async {
         guard !activeOperations.contains(volume.bsdName) else { return }
         activeOperations.insert(volume.bsdName)
         defer { activeOperations.remove(volume.bsdName) }
@@ -116,7 +118,8 @@ public final class VolumeStore {
                 ntfs3gPath: ntfs3gPath,
                 options: currentOptions,
                 uid: uidProvider(),
-                gid: gidProvider()
+                gid: gidProvider(),
+                recoverDirtyVolume: recoverDirtyVolume
             )
             appendLog(
                 level: .success,
