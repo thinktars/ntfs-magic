@@ -62,6 +62,7 @@ public enum MountTableParser {
         guard !lower.isEmpty else { return false }
         return lower.contains("ntfs")
             || lower.contains("fuse")
+            || lower.contains("fskit")
             || lower == "nfs"
             || lower.hasPrefix("nfs")
     }

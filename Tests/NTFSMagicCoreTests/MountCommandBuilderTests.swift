@@ -75,9 +75,9 @@ struct MountCommandBuilderTests {
         )
         #expect(
             fskitOptions
-                == "backend=fskit,volname=Seagate Backup Plus Drive,uid=501,gid=20,auto_xattr,noappledouble,windows_names"
+                == "backend=fskit,volname=Seagate Backup Plus Drive,local,noalerts,streams_interface=openxattr,noappledouble,windows_names"
         )
-        #expect(!fskitOptions.contains("local"))
+        #expect(!fskitOptions.contains("auto_xattr"))
         #expect(!fskitOptions.contains("remove_hiberfile"))
         #expect(!fskitOptions.contains("force"))
 
@@ -134,7 +134,7 @@ struct MountCommandBuilderTests {
 
         #expect(script.contains("/usr/sbin/diskutil unmount '/dev/disk13s2' || /sbin/umount '/Volumes/Alex'\\''s Drive'"))
         #expect(script.contains("/bin/mkdir -p '/Volumes/Alex'\\''s Drive'"))
-        #expect(script.contains("'/opt/homebrew/bin/ntfs-3g' -o 'backend=fskit,volname=Alex'\\''s Drive,uid=501,gid=20,auto_xattr,noappledouble,windows_names' '/dev/disk13s2' '/Volumes/Alex'\\''s Drive'"))
+        #expect(script.contains("'/opt/homebrew/bin/ntfs-3g' -o 'backend=fskit,volname=Alex'\\''s Drive,local,noalerts,streams_interface=openxattr,noappledouble,windows_names' '/dev/disk13s2' '/Volumes/Alex'\\''s Drive'"))
         #expect(script.contains("/bin/rmdir '/Volumes/Alex'\\''s Drive'"))
         #expect(!script.contains("remove_hiberfile"))
         #expect(!script.contains(",force"))
@@ -260,5 +260,33 @@ struct MountCommandBuilderTests {
         )
         #expect(recoveryScript.contains("'/opt/homebrew/bin/ntfsfix' -d '/dev/disk13s2'"))
         #expect(recoveryScript.contains("remove_hiberfile,recover"))
+
+        let targetMountPoint = MountCommandBuilder.resolveTargetMountPoint(
+            for: volume,
+            existingEntriesAtVolumes: ["Seagate Backup Plus Drive"]
+        )
+        #expect(targetMountPoint == "/Volumes/Seagate Backup Plus Drive")
+
+        let fdmountArgs = try MountCommandBuilder.buildFDMountArguments(
+            volume: volume,
+            ntfs3gPath: "/Applications/NTFSMagic.app/Contents/MacOS/ntfs-3g-fskit",
+            targetMountPoint: targetMountPoint,
+            options: MountOptions(backend: .macFUSEFSKit),
+            uid: 501,
+            gid: 20,
+            recoverDirtyVolume: true,
+            ntfsfixPath: "/opt/homebrew/bin/ntfsfix"
+        )
+        #expect(fdmountArgs.prefix(5) == [
+            "501",
+            "20",
+            "/Applications/NTFSMagic.app/Contents/MacOS/ntfs-3g-fskit",
+            "/dev/disk13s2",
+            "/Volumes/Seagate Backup Plus Drive"
+        ])
+        #expect(fdmountArgs.contains("--was-mounted"))
+        #expect(fdmountArgs.contains("--recover"))
+        #expect(fdmountArgs.contains("--ntfsfix"))
+        #expect(fdmountArgs.contains("/opt/homebrew/bin/ntfsfix"))
     }
 }

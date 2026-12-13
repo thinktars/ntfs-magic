@@ -57,6 +57,15 @@ struct SystemEnvironmentChecker: EnvironmentChecking, Sendable {
             candidates.append(expanded)
         }
 
+        // Prefer our bundled FSKit-patched ntfs-3g inside NTFSMagic.app/Contents/MacOS
+        if let execURL = Bundle.main.executableURL {
+            let bundled = execURL
+                .deletingLastPathComponent()
+                .appendingPathComponent("ntfs-3g-fskit")
+                .path
+            candidates.append(bundled)
+        }
+
         candidates.append(contentsOf: Self.defaultNTFS3GSearchPaths)
 
         for path in candidates {

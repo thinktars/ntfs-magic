@@ -51,11 +51,13 @@ public enum MountCommandBuilder {
 
         switch options.backend {
         case .macFUSEFSKit:
+            // macFUSE FSKit runs as the console user: omit auto_xattr (unsupported under FSKit)
+            // and include streams_interface=openxattr so Finder xattr copies succeed.
             parts.append("backend=fskit")
             parts.append("volname=\(safeVolumeName)")
-            parts.append("uid=\(uid)")
-            parts.append("gid=\(gid)")
-            parts.append("auto_xattr")
+            parts.append("local")
+            parts.append("noalerts")
+            parts.append("streams_interface=openxattr")
         case .macFUSEVFS:
             parts.append("volname=\(safeVolumeName)")
             parts.append("uid=\(uid)")
@@ -90,6 +92,72 @@ public enum MountCommandBuilder {
             .path
     }
 
+    public static func resolveTargetMountPoint(
+        for volume: NTFSVolume,
+        existingEntriesAtVolumes: Set<String> = []
+    ) -> String {
+        let currentMountPoint = nonEmpty(volume.mountPoint)
+        let baseFolderName = sanitizedVolumeFolderName(volume.volumeName, fallbackBSDName: volume.bsdName)
+        return resolveMountPoint(
+            baseName: baseFolderName,
+            currentMountPoint: currentMountPoint,
+            existingEntriesAtVolumes: existingEntriesAtVolumes
+        )
+    }
+
+    /// Builds validated argv for `ntfs-magic-fdmount`, which opens the block device as root
+    /// (fd 3), drops completely to `uid:gid`, and execs the patched `ntfs-3g-fskit` on `/dev/fd/3`
+    /// inside the logged-in user's FSKit session.
+    public static func buildFDMountArguments(
+        volume: NTFSVolume,
+        ntfs3gPath: String,
+        targetMountPoint: String,
+        options: MountOptions,
+        uid: UInt32,
+        gid: UInt32,
+        recoverDirtyVolume: Bool = false,
+        ntfsfixPath: String? = nil
+    ) throws -> [String] {
+        guard isValidDeviceNode(volume.deviceNode) else {
+            throw MountError.invalidDeviceIdentifier(volume.deviceNode)
+        }
+
+        let trimmedBinary = ntfs3gPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedBinary.isEmpty else {
+            throw MountError.ntfs3gNotInstalled
+        }
+
+        let optionsString = ntfs3gOptionsString(
+            volumeName: volume.volumeName,
+            options: options,
+            uid: uid,
+            gid: gid,
+            recoverDirtyVolume: recoverDirtyVolume
+        )
+
+        var args: [String] = [
+            String(uid),
+            String(gid),
+            trimmedBinary,
+            volume.deviceNode,
+            targetMountPoint,
+            optionsString
+        ]
+
+        if nonEmpty(volume.mountPoint) != nil || volume.mountState != .unmounted {
+            args.append("--was-mounted")
+        }
+        if recoverDirtyVolume {
+            args.append("--recover")
+            if let ntfsfixPath = nonEmpty(ntfsfixPath) {
+                args.append("--ntfsfix")
+                args.append(ntfsfixPath)
+            }
+        }
+
+        return args
+    }
+
     public static func buildElevatedReadWriteScript(
         volume: NTFSVolume,
         ntfs3gPath: String,
@@ -109,10 +177,8 @@ public enum MountCommandBuilder {
         }
 
         let currentMountPoint = nonEmpty(volume.mountPoint)
-        let baseFolderName = sanitizedVolumeFolderName(volume.volumeName, fallbackBSDName: volume.bsdName)
-        let targetMountPoint = resolveMountPoint(
-            baseName: baseFolderName,
-            currentMountPoint: currentMountPoint,
+        let targetMountPoint = resolveTargetMountPoint(
+            for: volume,
             existingEntriesAtVolumes: existingEntriesAtVolumes
         )
 

@@ -18,6 +18,19 @@ struct SystemMountController: MountControlling, Sendable {
     ) async throws -> CommandOutcome {
         let existingEntries = Set((try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? [])
 
+        if options.backend == .macFUSEFSKit, let helperPath = Self.locateFDMountHelper() {
+            return try await mountReadWriteWithFDMountHelper(
+                helperPath: helperPath,
+                volume: volume,
+                ntfs3gPath: ntfs3gPath,
+                options: options,
+                uid: uid,
+                gid: gid,
+                existingEntriesAtVolumes: existingEntries,
+                recoverDirtyVolume: recoverDirtyVolume
+            )
+        }
+
         let shellScript = try MountCommandBuilder.buildElevatedReadWriteScript(
             volume: volume,
             ntfs3gPath: ntfs3gPath,
@@ -40,6 +53,46 @@ struct SystemMountController: MountControlling, Sendable {
         )
     }
 
+    private func mountReadWriteWithFDMountHelper(
+        helperPath: String,
+        volume: NTFSVolume,
+        ntfs3gPath: String,
+        options: MountOptions,
+        uid: UInt32,
+        gid: UInt32,
+        existingEntriesAtVolumes: Set<String>,
+        recoverDirtyVolume: Bool
+    ) async throws -> CommandOutcome {
+        let targetMountPoint = MountCommandBuilder.resolveTargetMountPoint(
+            for: volume,
+            existingEntriesAtVolumes: existingEntriesAtVolumes
+        )
+        let ntfsfixPath = Self.locateNTFSFix(near: ntfs3gPath)
+
+        let helperArgs = try MountCommandBuilder.buildFDMountArguments(
+            volume: volume,
+            ntfs3gPath: ntfs3gPath,
+            targetMountPoint: targetMountPoint,
+            options: options,
+            uid: uid,
+            gid: gid,
+            recoverDirtyVolume: recoverDirtyVolume,
+            ntfsfixPath: ntfsfixPath
+        )
+
+        let result = try await runElevatedExecutable(
+            executablePath: helperPath,
+            arguments: helperArgs,
+            volumeName: volume.volumeName,
+            actionDescription: "mount \(volume.volumeName) read-write"
+        )
+
+        return CommandOutcome(
+            commandSummary: "Mount Read-Write \(volume.deviceNode) (\(options.backend.shortName))",
+            output: Self.combinedOutput(from: result)
+        )
+    }
+
     func mountReadOnly(volume: NTFSVolume) async throws -> CommandOutcome {
         guard MountCommandBuilder.isValidDeviceNode(volume.deviceNode) else {
             throw MountError.invalidDeviceIdentifier(volume.deviceNode)
@@ -48,17 +101,36 @@ struct SystemMountController: MountControlling, Sendable {
         var logSections: [String] = []
 
         if volume.mountState != .unmounted || volume.mountPoint != nil {
-            let unmountResult = try await processRunner.run(
-                executablePath: "/usr/sbin/diskutil",
-                arguments: ["unmount", volume.deviceNode]
-            )
+            var unmounted = false
 
-            let unmountOutput = Self.combinedOutput(from: unmountResult)
-            if !unmountOutput.isEmpty {
-                logSections.append(unmountOutput)
+            // For user-owned FSKit mounts, unmounting by mount point works without root.
+            if let mountPoint = volume.mountPoint, !mountPoint.isEmpty {
+                let directUmount = try await processRunner.run(
+                    executablePath: "/sbin/umount",
+                    arguments: [mountPoint]
+                )
+                let directOut = Self.combinedOutput(from: directUmount)
+                if !directOut.isEmpty { logSections.append(directOut) }
+                if directUmount.exitCode == 0 {
+                    unmounted = true
+                }
             }
 
-            if unmountResult.exitCode != 0 {
+            if !unmounted {
+                let unmountResult = try await processRunner.run(
+                    executablePath: "/usr/sbin/diskutil",
+                    arguments: ["unmount", volume.deviceNode]
+                )
+                let unmountOutput = Self.combinedOutput(from: unmountResult)
+                if !unmountOutput.isEmpty {
+                    logSections.append(unmountOutput)
+                }
+                if unmountResult.exitCode == 0 {
+                    unmounted = true
+                }
+            }
+
+            if !unmounted {
                 let elevatedUnmountScript = try MountCommandBuilder.buildElevatedUnmountScript(
                     deviceNode: volume.deviceNode,
                     mountPoint: volume.mountPoint
@@ -104,6 +176,14 @@ struct SystemMountController: MountControlling, Sendable {
             throw MountError.invalidDeviceIdentifier(volume.parentWholeDisk)
         }
 
+        // Unmount user-space FSKit mount point first so diskutil eject succeeds without sudo.
+        if let mountPoint = volume.mountPoint, !mountPoint.isEmpty {
+            _ = try? await processRunner.run(
+                executablePath: "/sbin/umount",
+                arguments: [mountPoint]
+            )
+        }
+
         let ejectResult = try await processRunner.run(
             executablePath: "/usr/sbin/diskutil",
             arguments: ["eject", volume.parentWholeDisk]
@@ -143,6 +223,20 @@ struct SystemMountController: MountControlling, Sendable {
         volumeName: String,
         actionDescription: String
     ) async throws -> ProcessOutput {
+        try await runElevatedExecutable(
+            executablePath: "/bin/sh",
+            arguments: ["-c", shellScript],
+            volumeName: volumeName,
+            actionDescription: actionDescription
+        )
+    }
+
+    private func runElevatedExecutable(
+        executablePath: String,
+        arguments: [String],
+        volumeName: String,
+        actionDescription: String
+    ) async throws -> ProcessOutput {
         let password = await MainActor.run {
             AdminPasswordPrompter.prompt(forAction: actionDescription)
         }
@@ -153,7 +247,7 @@ struct SystemMountController: MountControlling, Sendable {
         let stdinData = Data((password + "\n").utf8)
         let result = try await processRunner.run(
             executablePath: "/usr/bin/sudo",
-            arguments: ["-S", "-k", "-p", "", "/bin/sh", "-c", shellScript],
+            arguments: ["-S", "-k", "-p", "", executablePath] + arguments,
             stdinData: stdinData
         )
 
@@ -166,6 +260,27 @@ struct SystemMountController: MountControlling, Sendable {
         }
 
         return result
+    }
+
+    private static func locateFDMountHelper() -> String? {
+        guard let execURL = Bundle.main.executableURL else { return nil }
+        let helperPath = execURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("ntfs-magic-fdmount")
+            .path
+        return FileManager.default.isExecutableFile(atPath: helperPath) ? helperPath : nil
+    }
+
+    private static func locateNTFSFix(near ntfs3gPath: String) -> String? {
+        let candidates = [
+            MountCommandBuilder.siblingNTFSFixPath(forNTFS3GPath: ntfs3gPath),
+            "/opt/homebrew/bin/ntfsfix",
+            "/usr/local/bin/ntfsfix"
+        ]
+        for candidate in candidates where FileManager.default.isExecutableFile(atPath: candidate) {
+            return candidate
+        }
+        return nil
     }
 
     private static func combinedErrorText(from output: ProcessOutput) -> String {
