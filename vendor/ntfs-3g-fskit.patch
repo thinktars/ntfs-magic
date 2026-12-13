@@ -1,0 +1,51 @@
+--- a/src/ntfs-3g.c
++++ b/src/ntfs-3g.c
+@@ -4445,6 +4445,15 @@
+ 		ctx->blkdev = TRUE;
+ #endif
+ 
++#ifdef __APPLE__
++	/*
++	 * macFUSE's FSKit backend requires the FUSE server to run as the logged-in
++	 * console user (as root, FSKit cannot see the per-user enabled extension).
++	 * "fuseblk" is Linux-specific, so skip the unprivileged fuseblk refusal.
++	 */
++	if (getuid())
++		ctx->blkdev = FALSE;
++#endif
+ #ifndef FUSE_INTERNAL
+ 	if (getuid() && ctx->blkdev) {
+ 		ntfs_log_error("%s", unpriv_fuseblk_msg);
+--- a/libntfs-3g/unix_io.c
++++ b/libntfs-3g/unix_io.c
+@@ -140,6 +140,30 @@
+ 	 */ 
+ 	if (!NDevBlock(dev) && (flags & O_RDWR) == O_RDWR)
+ 		flags |= O_EXCL;
++#ifdef __APPLE__
++	/*
++	 * On macOS, open("/dev/fd/N") re-checks permissions on the underlying
++	 * /dev/disk* node instead of duplicating fd N. Duplicate the inherited
++	 * descriptor opened by our privileged fdmount helper directly.
++	 */
++	if (!strncmp(dev->d_name, "/dev/fd/", 8)) {
++		char *end;
++		long n = strtol(dev->d_name + 8, &end, 10);
++		int fl;
++
++		if (*end || n < 0 || n > 65535
++		    || (fl = fcntl((int)n, F_GETFL)) == -1) {
++			err = EBADF;
++			goto err_out;
++		}
++		if ((flags & O_RDWR) == O_RDWR
++		    && (fl & O_ACCMODE) != O_RDWR) {
++			err = EROFS;
++			goto err_out;
++		}
++		*(int*)dev->d_private = dup((int)n);
++	} else
++#endif
+ 	*(int*)dev->d_private = open(dev->d_name, flags);
+ 	if (*(int*)dev->d_private == -1) {
+ 		err = errno;
