@@ -19,6 +19,9 @@ public final class VolumeStore {
     private let environmentChecker: any EnvironmentChecking
     private let uidProvider: @Sendable () -> UInt32
     private let gidProvider: @Sendable () -> UInt32
+    private var activeRefreshCount: Int = 0
+
+    private static let maxLogEntries = 100
 
     public init(
         discovery: any DiskDiscovering,
@@ -41,23 +44,131 @@ public final class VolumeStore {
     }
 
     public func refresh() async {
-        // Implemented in Lane 1
+        activeRefreshCount += 1
+        isRefreshing = true
+        defer {
+            activeRefreshCount -= 1
+            isRefreshing = activeRefreshCount > 0
+        }
+
+        do {
+            let discovered = try await discovery.discoverVolumes()
+            volumes = Self.sortVolumes(discovered)
+        } catch {
+            let mountError = Self.asMountError(error)
+            if !mountError.isSilentCancellation {
+                lastError = mountError
+                lastErrorVolume = nil
+                appendLog(
+                    level: .error,
+                    title: "Failed to refresh volumes",
+                    detail: mountError.localizedDescription
+                )
+            }
+        }
     }
 
     public func refreshEnvironment() async {
-        // Implemented in Lane 1
+        dependencyStatus = await environmentChecker.checkDependencies(
+            customNTFS3GPath: options.customNTFS3GPath
+        )
     }
 
     public func mountReadWrite(_ volume: NTFSVolume) async {
-        // Implemented in Lane 1
+        guard !activeOperations.contains(volume.bsdName) else { return }
+        activeOperations.insert(volume.bsdName)
+        defer { activeOperations.remove(volume.bsdName) }
+
+        lastError = nil
+        lastErrorVolume = nil
+
+        await refreshEnvironment()
+
+        guard let ntfs3gPath = dependencyStatus.ntfs3gPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !ntfs3gPath.isEmpty else {
+            let error = MountError.ntfs3gNotInstalled
+            lastError = error
+            lastErrorVolume = volume
+            appendLog(
+                level: .error,
+                title: "Mount Read-Write failed (\(volume.volumeName))",
+                detail: error.localizedDescription
+            )
+            return
+        }
+
+        let currentOptions = options
+        guard dependencyStatus.isBackendAvailable(currentOptions.backend) else {
+            let error = MountError.fuseBackendUnavailable(currentOptions.backend)
+            lastError = error
+            lastErrorVolume = volume
+            appendLog(
+                level: .error,
+                title: "Mount Read-Write failed (\(volume.volumeName))",
+                detail: error.localizedDescription
+            )
+            return
+        }
+
+        do {
+            let outcome = try await mountController.mountReadWrite(
+                volume: volume,
+                ntfs3gPath: ntfs3gPath,
+                options: currentOptions,
+                uid: uidProvider(),
+                gid: gidProvider()
+            )
+            appendLog(
+                level: .success,
+                title: "Mounted \(volume.volumeName) Read-Write",
+                detail: Self.formatOutcomeDetail(outcome)
+            )
+            await refresh()
+        } catch {
+            await handleOperationError(error, volume: volume, actionTitle: "Mount Read-Write")
+        }
     }
 
     public func mountReadOnly(_ volume: NTFSVolume) async {
-        // Implemented in Lane 1
+        guard !activeOperations.contains(volume.bsdName) else { return }
+        activeOperations.insert(volume.bsdName)
+        defer { activeOperations.remove(volume.bsdName) }
+
+        lastError = nil
+        lastErrorVolume = nil
+
+        do {
+            let outcome = try await mountController.mountReadOnly(volume: volume)
+            appendLog(
+                level: .success,
+                title: "Mounted \(volume.volumeName) Read-Only",
+                detail: Self.formatOutcomeDetail(outcome)
+            )
+            await refresh()
+        } catch {
+            await handleOperationError(error, volume: volume, actionTitle: "Mount Read-Only")
+        }
     }
 
     public func eject(_ volume: NTFSVolume) async {
-        // Implemented in Lane 1
+        guard !activeOperations.contains(volume.bsdName) else { return }
+        activeOperations.insert(volume.bsdName)
+        defer { activeOperations.remove(volume.bsdName) }
+
+        lastError = nil
+        lastErrorVolume = nil
+
+        do {
+            let outcome = try await mountController.eject(volume: volume)
+            appendLog(
+                level: .success,
+                title: "Ejected \(volume.volumeName)",
+                detail: Self.formatOutcomeDetail(outcome)
+            )
+            await refresh()
+        } catch {
+            await handleOperationError(error, volume: volume, actionTitle: "Eject")
+        }
     }
 
     public func dismissError() {
@@ -67,5 +178,74 @@ public final class VolumeStore {
 
     public func clearLogs() {
         logs.removeAll()
+    }
+
+    private func handleOperationError(_ error: Error, volume: NTFSVolume, actionTitle: String) async {
+        let mountError = Self.asMountError(error)
+        if mountError.isSilentCancellation {
+            return
+        }
+
+        lastError = mountError
+        lastErrorVolume = volume
+        appendLog(
+            level: .error,
+            title: "\(actionTitle) failed (\(volume.volumeName))",
+            detail: mountError.localizedDescription
+        )
+        await refreshVolumesSilently()
+    }
+
+    private func refreshVolumesSilently() async {
+        activeRefreshCount += 1
+        isRefreshing = true
+        defer {
+            activeRefreshCount -= 1
+            isRefreshing = activeRefreshCount > 0
+        }
+
+        if let discovered = try? await discovery.discoverVolumes() {
+            volumes = Self.sortVolumes(discovered)
+        }
+    }
+
+    private func appendLog(level: LogEntry.Level, title: String, detail: String = "") {
+        let entry = LogEntry(level: level, title: title, detail: detail)
+        logs.insert(entry, at: 0)
+        if logs.count > Self.maxLogEntries {
+            logs.removeLast(logs.count - Self.maxLogEntries)
+        }
+    }
+
+    private static func sortVolumes(_ volumes: [NTFSVolume]) -> [NTFSVolume] {
+        volumes.sorted { lhs, rhs in
+            let nameOrder = lhs.volumeName.localizedCaseInsensitiveCompare(rhs.volumeName)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.bsdName < rhs.bsdName
+        }
+    }
+
+    private static func asMountError(_ error: Error) -> MountError {
+        if let mountError = error as? MountError {
+            return mountError
+        }
+        return .commandFailed(exitCode: 1, detail: error.localizedDescription)
+    }
+
+    private static func formatOutcomeDetail(_ outcome: CommandOutcome) -> String {
+        let summary = outcome.commandSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let output = outcome.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch (summary.isEmpty, output.isEmpty) {
+        case (true, true):
+            return ""
+        case (false, true):
+            return summary
+        case (true, false):
+            return output
+        case (false, false):
+            return "\(summary)\n\(output)"
+        }
     }
 }

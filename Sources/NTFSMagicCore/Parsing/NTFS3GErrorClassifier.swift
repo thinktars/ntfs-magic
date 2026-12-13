@@ -6,6 +6,40 @@ public enum NTFS3GErrorClassifier {
         stderr: String,
         volumeName: String
     ) -> MountError {
-        return .commandFailed(exitCode: exitCode, detail: stderr)
+        let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+
+        if exitCode == -128
+            || lower.contains("user canceled")
+            || lower.contains("user cancelled")
+            || lower.contains("-128") {
+            return .userCancelled
+        }
+
+        if lower.contains("hibernated")
+            || lower.contains("metadata kept in windows cache")
+            || lower.contains("unclean file system")
+            || lower.contains("fast restart")
+            || lower.contains("fast startup") {
+            return .windowsHibernatedOrDirty(volumeName: volumeName)
+        }
+
+        if lower.contains("fskit")
+            || lower.contains("file system extension")
+            || lower.contains("not enabled")
+            || lower.contains("not registered")
+            || lower.contains("macfuse-local") {
+            return .fskitExtensionDisabled(detail: trimmed)
+        }
+
+        if lower.contains("resource busy")
+            || lower.contains("failed to unmount")
+            || lower.contains("exclusively opened")
+            || lower.contains("couldn't unmount")
+            || lower.contains("could not unmount") {
+            return .volumeBusy(volumeName: volumeName)
+        }
+
+        return .commandFailed(exitCode: exitCode, detail: trimmed)
     }
 }
