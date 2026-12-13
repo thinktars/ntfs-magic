@@ -4,10 +4,23 @@ set -euo pipefail
 MODE="${1:-run}"
 APP_NAME="NTFSMagic"
 DISPLAY_NAME="NTFS Magic"
-BUNDLE_ID="${BUNDLE_ID:-io.ntfsmagic.app}"
 MIN_SYSTEM_VERSION="15.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Preserve explicit caller env overrides while loading optional gitignored signing.local.env
+CLI_BUNDLE_ID="${BUNDLE_ID:-}"
+CLI_SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+if [ -f "$ROOT_DIR/signing.local.env" ]; then
+  # shellcheck disable=SC1091
+  source "$ROOT_DIR/signing.local.env"
+fi
+if [ -n "$CLI_BUNDLE_ID" ]; then BUNDLE_ID="$CLI_BUNDLE_ID"; fi
+if [ -n "$CLI_SIGN_IDENTITY" ]; then SIGN_IDENTITY="$CLI_SIGN_IDENTITY"; fi
+
+BUNDLE_ID="${BUNDLE_ID:-io.ntfsmagic.app}"
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 APP_CONTENTS="$APP_BUNDLE/Contents"
@@ -91,16 +104,25 @@ $ICON_PLIST_ENTRY
 </plist>
 PLIST
 
-# Sign with a stable local Apple Development identity when available so macOS
-# Full Disk Access (TCC) persists across rebuilds; fall back to ad-hoc signing.
-SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -n 1 || true)"
+# Sign with configured SIGN_IDENTITY (from signing.local.env or env), otherwise auto-detect
+# a local Apple Development identity so macOS Full Disk Access persists across rebuilds;
+# fall back to ad-hoc signing ("-").
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -n 1 || true)"
+fi
+
+SIGN_FLAGS=(--force)
+if [[ "$SIGN_IDENTITY" == Developer\ ID\ Application:* ]]; then
+  SIGN_FLAGS+=(--options runtime --timestamp)
+fi
+
 if [ -n "$SIGN_IDENTITY" ]; then
   for bin in "$HELPER_BIN" "$NTFS3G_FSKIT_BIN"; do
     if [ -x "$bin" ]; then
-      codesign --force --sign "$SIGN_IDENTITY" "$bin" >/dev/null 2>&1 || true
+      codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$bin" >/dev/null 2>&1 || true
     fi
   done
-  codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+  codesign "${SIGN_FLAGS[@]}" --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 else
   codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 fi

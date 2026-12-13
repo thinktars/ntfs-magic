@@ -5,3 +5,12 @@ dist/
 Resources/bin/
 *.xcodeproj
 .DS_Store
+
+# Local signing, bundle IDs, and release artifacts (never commit)
+signing.local.env
+*.local.env
+.env.local
+*.dmg
+*.provisionprofile
+*.p12
+*.cer
