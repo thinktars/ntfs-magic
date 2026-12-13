@@ -14,12 +14,21 @@ APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 APP_BINARY="$APP_MACOS/$APP_NAME"
+HELPER_SRC="$ROOT_DIR/Sources/FDMountHelper/ntfs-magic-fdmount.c"
+HELPER_BIN="$APP_MACOS/ntfs-magic-fdmount"
+NTFS3G_FSKIT_SRC="$ROOT_DIR/Resources/bin/ntfs-3g-fskit"
+NTFS3G_FSKIT_BIN="$APP_MACOS/ntfs-3g-fskit"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 ICON_SRC="$ROOT_DIR/Resources/AppIcon.icns"
 
 cd "$ROOT_DIR"
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+
+# Ensure patched ntfs-3g-fskit binary exists (cached in Resources/bin/ntfs-3g-fskit)
+if [ ! -x "$NTFS3G_FSKIT_SRC" ] && [ -x "$ROOT_DIR/vendor/build-ntfs-3g.sh" ]; then
+  "$ROOT_DIR/vendor/build-ntfs-3g.sh"
+fi
 
 swift build --product "$APP_NAME"
 BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
@@ -28,6 +37,18 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
+
+# Build and bundle the fd-passing helper for unprivileged macFUSE FSKit mounts
+if [ -f "$HELPER_SRC" ]; then
+  clang -Wall -Wextra -Werror -O2 -o "$HELPER_BIN" "$HELPER_SRC"
+  chmod 755 "$HELPER_BIN"
+fi
+
+# Bundle the patched ntfs-3g-fskit binary inside Contents/MacOS
+if [ -x "$NTFS3G_FSKIT_SRC" ]; then
+  cp "$NTFS3G_FSKIT_SRC" "$NTFS3G_FSKIT_BIN"
+  chmod 755 "$NTFS3G_FSKIT_BIN"
+fi
 
 ICON_PLIST_ENTRY=""
 if [ -f "$ICON_SRC" ]; then
@@ -74,10 +95,17 @@ PLIST
 # Full Disk Access (TCC) persists across rebuilds; fall back to ad-hoc signing.
 SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -n 1 || true)"
 if [ -n "$SIGN_IDENTITY" ]; then
+  for bin in "$HELPER_BIN" "$NTFS3G_FSKIT_BIN"; do
+    if [ -x "$bin" ]; then
+      codesign --force --sign "$SIGN_IDENTITY" "$bin" >/dev/null 2>&1 || true
+    fi
+  done
   codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 else
   codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 fi
+
+touch "$APP_BUNDLE"
 
 open_app() {
   /usr/bin/open -n "$APP_BUNDLE"
