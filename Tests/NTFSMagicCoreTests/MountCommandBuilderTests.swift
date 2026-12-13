@@ -134,7 +134,7 @@ struct MountCommandBuilderTests {
 
         #expect(script.contains("/usr/sbin/diskutil unmount '/dev/disk13s2' || /sbin/umount '/Volumes/Alex'\\''s Drive'"))
         #expect(script.contains("/bin/mkdir -p '/Volumes/Alex'\\''s Drive'"))
-        #expect(script.contains("'/opt/homebrew/bin/ntfs-3g' '/dev/disk13s2' '/Volumes/Alex'\\''s Drive' -o 'backend=fskit,volname=Alex'\\''s Drive,uid=501,gid=20,auto_xattr,noappledouble,windows_names'"))
+        #expect(script.contains("'/opt/homebrew/bin/ntfs-3g' -o 'backend=fskit,volname=Alex'\\''s Drive,uid=501,gid=20,auto_xattr,noappledouble,windows_names' '/dev/disk13s2' '/Volumes/Alex'\\''s Drive'"))
         #expect(script.contains("/bin/rmdir '/Volumes/Alex'\\''s Drive'"))
         #expect(!script.contains("remove_hiberfile"))
         #expect(!script.contains(",force"))

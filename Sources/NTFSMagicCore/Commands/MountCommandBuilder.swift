@@ -138,14 +138,18 @@ public enum MountCommandBuilder {
             lines.append("/usr/sbin/diskutil unmount \(quotedDevice) || /sbin/umount \(quotedDevice)")
         }
 
+        if wasMounted {
+            lines.append("/bin/sleep 0.3")
+        }
+
         if recoverDirtyVolume {
             let quotedNTFSFix = shellQuote(siblingNTFSFixPath(forNTFS3GPath: trimmedBinary))
-            lines.append("if [ -x \(quotedNTFSFix) ]; then \(quotedNTFSFix) -d \(quotedDevice) || true; fi")
+            lines.append("if [ -x \(quotedNTFSFix) ]; then \(quotedNTFSFix) -d \(quotedDevice) >&2 || true; fi")
         }
 
         lines.append("/bin/mkdir -p \(quotedTarget)")
         lines.append("status=0")
-        lines.append("\(quotedBinary) \(quotedDevice) \(quotedTarget) -o \(quotedOptions) || status=$?")
+        lines.append("\(quotedBinary) -o \(quotedOptions) \(quotedDevice) \(quotedTarget) || status=$?")
         lines.append("if [ \"$status\" -ne 0 ]; then")
         lines.append("  /bin/rmdir \(quotedTarget) 2>/dev/null || true")
         if wasMounted {

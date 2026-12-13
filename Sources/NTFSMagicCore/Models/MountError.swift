@@ -5,8 +5,8 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
     case ntfs3gNotInstalled
     case fuseBackendUnavailable(FUSEBackend)
     case fskitExtensionDisabled(detail: String)
-    case windowsHibernatedOrDirty(volumeName: String)
-    case volumeBusy(volumeName: String)
+    case windowsHibernatedOrDirty(volumeName: String, detail: String = "")
+    case volumeBusy(volumeName: String, detail: String = "")
     case invalidDeviceIdentifier(String)
     case commandFailed(exitCode: Int32, detail: String)
 
@@ -25,9 +25,9 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
             return "\(backend.shortName) Unavailable"
         case .fskitExtensionDisabled:
             return "File System Extension Disabled"
-        case .windowsHibernatedOrDirty(let name):
+        case .windowsHibernatedOrDirty(let name, _):
             return "\(name) Needs Dirty State Cleared"
-        case .volumeBusy(let name):
+        case .volumeBusy(let name, _):
             return "\(name) Is Currently In Use"
         case .invalidDeviceIdentifier:
             return "Invalid Disk Identifier"
@@ -46,9 +46,9 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
             return "\(backend.displayName) was not found on this Mac. Install it or choose another backend in Settings."
         case .fskitExtensionDisabled(let detail):
             return "Enable macFUSE in System Settings → General → Login Items & Extensions → File System Extensions, then try again. (\(detail))"
-        case .windowsHibernatedOrDirty(let name):
+        case .windowsHibernatedOrDirty(let name, _):
             return "\(name) has an unclean NTFS journal or Windows Fast Startup metadata cache, so ntfs-3g refused a default read-write mount. For an external data drive, click “Clear Dirty State & Mount RW” below."
-        case .volumeBusy(let name):
+        case .volumeBusy(let name, _):
             return "Close any Finder windows, Terminal sessions, or apps using \(name) and try again."
         case .invalidDeviceIdentifier(let value):
             return "Refused unsafe disk identifier: \(value)"
@@ -59,5 +59,29 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
             }
             return "Command exited with code \(code): \(trimmed)"
         }
+    }
+
+    public var rawOutput: String? {
+        switch self {
+        case .fskitExtensionDisabled(let detail),
+             .windowsHibernatedOrDirty(_, let detail),
+             .volumeBusy(_, let detail),
+             .commandFailed(_, let detail):
+            let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case .userCancelled,
+             .ntfs3gNotInstalled,
+             .fuseBackendUnavailable,
+             .invalidDeviceIdentifier:
+            return nil
+        }
+    }
+
+    public var logDetail: String {
+        let base = errorDescription ?? title
+        guard let rawOutput, !base.contains(rawOutput) else {
+            return base
+        }
+        return "\(base)\n\nRaw output:\n\(rawOutput)"
     }
 }

@@ -37,7 +37,8 @@ struct NTFS3GErrorClassifierTests {
                 stderr: message,
                 volumeName: "Seagate Backup Plus Drive"
             )
-            #expect(result == .windowsHibernatedOrDirty(volumeName: "Seagate Backup Plus Drive"))
+            #expect(result == .windowsHibernatedOrDirty(volumeName: "Seagate Backup Plus Drive", detail: message))
+            #expect(result.logDetail.contains(message))
         }
     }
 
@@ -74,7 +75,8 @@ struct NTFS3GErrorClassifierTests {
                 stderr: message,
                 volumeName: "Seagate"
             )
-            #expect(result == .volumeBusy(volumeName: "Seagate"))
+            #expect(result == .volumeBusy(volumeName: "Seagate", detail: message))
+            #expect(result.logDetail.contains(message))
         }
     }
 

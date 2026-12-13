@@ -121,14 +121,17 @@ public final class VolumeStore {
                 gid: gidProvider(),
                 recoverDirtyVolume: recoverDirtyVolume
             )
+            let actionTitle = recoverDirtyVolume ? "Clear Dirty State & Mount RW" : "Mount Read-Write"
             appendLog(
                 level: .success,
-                title: "Mounted \(volume.volumeName) Read-Write",
+                title: "Mounted \(volume.volumeName) Read-Write\(recoverDirtyVolume ? " (Recovered)" : "")",
                 detail: Self.formatOutcomeDetail(outcome)
             )
             await refresh()
+            _ = actionTitle
         } catch {
-            await handleOperationError(error, volume: volume, actionTitle: "Mount Read-Write")
+            let actionTitle = recoverDirtyVolume ? "Clear Dirty State & Mount RW" : "Mount Read-Write"
+            await handleOperationError(error, volume: volume, actionTitle: actionTitle)
         }
     }
 
@@ -194,7 +197,7 @@ public final class VolumeStore {
         appendLog(
             level: .error,
             title: "\(actionTitle) failed (\(volume.volumeName))",
-            detail: mountError.localizedDescription
+            detail: mountError.logDetail
         )
         await refreshVolumesSilently()
     }

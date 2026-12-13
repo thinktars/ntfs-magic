@@ -21,7 +21,7 @@ public enum NTFS3GErrorClassifier {
             || lower.contains("unclean file system")
             || lower.contains("fast restart")
             || lower.contains("fast startup") {
-            return .windowsHibernatedOrDirty(volumeName: volumeName)
+            return .windowsHibernatedOrDirty(volumeName: volumeName, detail: trimmed)
         }
 
         if lower.contains("fskit")
@@ -37,7 +37,7 @@ public enum NTFS3GErrorClassifier {
             || lower.contains("exclusively opened")
             || lower.contains("couldn't unmount")
             || lower.contains("could not unmount") {
-            return .volumeBusy(volumeName: volumeName)
+            return .volumeBusy(volumeName: volumeName, detail: trimmed)
         }
 
         return .commandFailed(exitCode: exitCode, detail: trimmed)
