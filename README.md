@@ -58,6 +58,16 @@ cp signing.local.env.example signing.local.env
 
 Edit `signing.local.env` with your local `BUNDLE_ID` and `SIGN_IDENTITY` (from `security find-identity -v -p codesigning`). `signing.local.env` is gitignored and automatically sourced by `./script/build_and_run.sh`. Without it, the script defaults to `BUNDLE_ID="io.ntfsmagic.app"` and auto-detects an `Apple Development` certificate or falls back to ad-hoc signing.
 
+### One-Time macOS Permission Setup
+Grant **Full Disk Access** to `dist/NTFSMagic.app` in **System Settings → Privacy & Security → Full Disk Access**, then quit and reopen **NTFS Magic** (the app's setup banner includes one-click buttons to open Full Disk Access settings and reveal the app bundle in Finder).
+
+## Troubleshooting
+
+- **macFUSE "Unexpected Error" right after enabling extensions on macOS 26:** macOS's `fskit_agent` / `extensionkitservice` can cache a stale extension UUID. Restart them (no reboot required) and retry:
+  ```bash
+  killall -9 fskit_agent extensionkitservice
+  ```
+
 ## Packaging as an Installable DMG
 
 Building from source works locally without a paid Apple Developer account. To ship **NTFS Magic** as a drag-and-drop `.dmg` that opens cleanly on other Macs without Gatekeeper warnings, you will need:
@@ -74,18 +84,14 @@ Building from source works locally without a paid Apple Developer account. To sh
 4. **End-user runtime requirements:**
    - Users still need **macFUSE 5** installed (with its File System Extensions enabled in *System Settings → Login Items & Extensions*) and must grant **Full Disk Access** to `NTFSMagic.app` once after dragging it to `/Applications`.
 
+## Maintenance & Contributions
+
+This software is provided **as-is**, without warranty of any kind. It was built for personal use, and periodic updates are driven primarily by personal need rather than community roadmaps. Feature requests may or may not be adopted depending on available time, effort, and maintainer opinions.
+
+That said, if you run into a bug or want to adapt it to your own workflow, you are very welcome to **fork the repository** or **open a pull request** with fixes.
+
 ## Credits & License
 
 - App source is licensed under the MIT License (see [LICENSE](LICENSE)).
 - Uses upstream [`tuxera/ntfs-3g`](https://github.com/tuxera/ntfs-3g) (GPL-2.0-or-later) compiled locally by `vendor/build-ntfs-3g.sh`.
 - The macOS FSKit unprivileged `/dev/fd` mounting patch (`vendor/ntfs-3g-fskit.patch`) is inspired by [`zgbl/OpenNTFS`](https://github.com/zgbl/OpenNTFS).
-
-### One-Time macOS Permission Setup
-Grant **Full Disk Access** to `dist/NTFSMagic.app` in **System Settings → Privacy & Security → Full Disk Access**, then quit and reopen **NTFS Magic** (the app's setup banner includes one-click buttons to open Full Disk Access settings and reveal the app bundle in Finder).
-
-## Troubleshooting
-
-- **macFUSE "Unexpected Error" right after enabling extensions on macOS 26:** macOS's `fskit_agent` / `extensionkitservice` can cache a stale extension UUID. Restart them (no reboot required) and retry:
-  ```bash
-  killall -9 fskit_agent extensionkitservice
-  ```
