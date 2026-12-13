@@ -17,7 +17,8 @@ A lightweight, native macOS desktop app (inspired by [NTFSTool](https://github.c
 
 ```bash
 brew tap gromgit/homebrew-fuse
-brew install ntfs-3g-mac
+brew trust --formula gromgit/fuse/ntfs-3g-mac
+brew install gromgit/fuse/ntfs-3g-mac
 ```
 
 ## Build & Run

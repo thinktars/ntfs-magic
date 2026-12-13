@@ -36,5 +36,5 @@ public struct DependencyStatus: Sendable, Equatable, Hashable {
         ntfs3gPath != nil && isBackendAvailable(backend)
     }
 
-    public static let homebrewInstallCommand = "brew tap gromgit/homebrew-fuse && brew install ntfs-3g-mac"
+    public static let homebrewInstallCommand = "brew tap gromgit/homebrew-fuse && brew trust --formula gromgit/fuse/ntfs-3g-mac && brew install gromgit/fuse/ntfs-3g-mac"
 }
