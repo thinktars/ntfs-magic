@@ -18,8 +18,20 @@ struct SetupBannerView: View {
         !dependencyStatus.isBackendAvailable(selectedBackend)
     }
 
+    private var isMissingFullDiskAccess: Bool {
+        !dependencyStatus.hasFullDiskAccess
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if isMissingFullDiskAccess {
+                fullDiskAccessSection
+            }
+
+            if isMissingFullDiskAccess && (isNTFS3GMissing || isBackendUnavailable) {
+                Divider()
+            }
+
             if isNTFS3GMissing {
                 ntfs3gMissingSection
             }
@@ -45,6 +57,44 @@ struct SetupBannerView: View {
         .onDisappear {
             resetCopyTask?.cancel()
             resetCopyTask = nil
+        }
+    }
+
+    private var fullDiskAccessSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "lock.shield.fill")
+                    .foregroundStyle(.orange)
+                    .imageScale(.medium)
+                    .padding(.top, 1)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("One-Time Setup: Grant Full Disk Access")
+                        .font(.subheadline.weight(.semibold))
+                    Text("macOS requires Full Disk Access so NTFS Magic can open raw external NTFS disk devices (/dev/disk*). Add NTFSMagic.app in Privacy & Security → Full Disk Access, then quit and reopen the app.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button("Open Full Disk Access Settings") {
+                    openFullDiskAccessSettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button("Reveal App in Finder") {
+                    revealAppInFinder()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Re-check", action: onRecheck)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
     }
 
@@ -168,6 +218,17 @@ struct SetupBannerView: View {
             guard !Task.isCancelled else { return }
             didCopyCommand = false
         }
+    }
+
+    private func openFullDiskAccessSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func revealAppInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     private func openExtensionsSettings() {

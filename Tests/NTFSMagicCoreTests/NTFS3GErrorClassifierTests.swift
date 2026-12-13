@@ -89,4 +89,31 @@ struct NTFS3GErrorClassifierTests {
         )
         #expect(result == .commandFailed(exitCode: 21, detail: "ntfs-3g: unknown I/O error"))
     }
+
+    @Test("Classifies Operation not permitted as .fullDiskAccessRequired even when ntfs-3g also mentions hibernation/fast restarting")
+    func classifiesOperationNotPermittedBeforeHibernation() {
+        let realMacOSTCCOutput = """
+        Error opening '/dev/disk13s2': Operation not permitted
+        Failed to mount '/dev/disk13s2': Operation not permitted
+        The NTFS partition is in an unsafe state. Please resume and shutdown
+        Windows fully (no hibernation or fast restarting), or mount the volume
+        read-only with the 'ro' mount option.
+        """
+        let result = NTFS3GErrorClassifier.classify(
+            exitCode: 14,
+            stderr: realMacOSTCCOutput,
+            volumeName: "Seagate Backup Plus Drive"
+        )
+        #expect(result == .fullDiskAccessRequired(detail: realMacOSTCCOutput))
+    }
+
+    @Test("Classifies sudo incorrect password as .authenticationFailed")
+    func classifiesAuthenticationFailed() {
+        let result = NTFS3GErrorClassifier.classify(
+            exitCode: 1,
+            stderr: "sudo: 1 incorrect password attempt",
+            volumeName: "Seagate"
+        )
+        #expect(result == .authenticationFailed)
+    }
 }

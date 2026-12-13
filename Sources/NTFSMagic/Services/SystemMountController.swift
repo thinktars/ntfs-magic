@@ -30,7 +30,8 @@ struct SystemMountController: MountControlling, Sendable {
 
         let result = try await runElevated(
             shellScript: shellScript,
-            volumeName: volume.volumeName
+            volumeName: volume.volumeName,
+            actionDescription: "mount \(volume.volumeName) read-write"
         )
 
         return CommandOutcome(
@@ -64,7 +65,8 @@ struct SystemMountController: MountControlling, Sendable {
                 )
                 let elevatedResult = try await runElevated(
                     shellScript: elevatedUnmountScript,
-                    volumeName: volume.volumeName
+                    volumeName: volume.volumeName,
+                    actionDescription: "unmount \(volume.volumeName)"
                 )
                 let elevatedOutput = Self.combinedOutput(from: elevatedResult)
                 if !elevatedOutput.isEmpty {
@@ -121,7 +123,8 @@ struct SystemMountController: MountControlling, Sendable {
 
         let elevatedResult = try await runElevated(
             shellScript: elevatedEjectScript,
-            volumeName: volume.volumeName
+            volumeName: volume.volumeName,
+            actionDescription: "eject \(volume.volumeName)"
         )
 
         let parts = [
@@ -137,12 +140,21 @@ struct SystemMountController: MountControlling, Sendable {
 
     private func runElevated(
         shellScript: String,
-        volumeName: String
+        volumeName: String,
+        actionDescription: String
     ) async throws -> ProcessOutput {
-        let appleScript = MountCommandBuilder.buildAppleScriptAdminInvocation(shellScript: shellScript)
+        let password = await MainActor.run {
+            AdminPasswordPrompter.prompt(forAction: actionDescription)
+        }
+        guard let password else {
+            throw MountError.userCancelled
+        }
+
+        let stdinData = Data((password + "\n").utf8)
         let result = try await processRunner.run(
-            executablePath: "/usr/bin/osascript",
-            arguments: ["-e", appleScript]
+            executablePath: "/usr/bin/sudo",
+            arguments: ["-S", "-k", "-p", "", "/bin/sh", "-c", shellScript],
+            stdinData: stdinData
         )
 
         if result.exitCode != 0 {

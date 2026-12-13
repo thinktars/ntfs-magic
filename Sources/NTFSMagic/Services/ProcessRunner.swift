@@ -19,13 +19,18 @@ struct ProcessOutput: Sendable, Equatable {
 struct ProcessRunner: Sendable {
     init() {}
 
-    func run(executablePath: String, arguments: [String] = []) async throws -> ProcessOutput {
+    func run(
+        executablePath: String,
+        arguments: [String] = [],
+        stdinData: Data? = nil
+    ) async throws -> ProcessOutput {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let output = try Self.runSynchronously(
                         executablePath: executablePath,
-                        arguments: arguments
+                        arguments: arguments,
+                        stdinData: stdinData
                     )
                     continuation.resume(returning: output)
                 } catch {
@@ -37,12 +42,22 @@ struct ProcessRunner: Sendable {
 
     private static func runSynchronously(
         executablePath: String,
-        arguments: [String]
+        arguments: [String],
+        stdinData: Data?
     ) throws -> ProcessOutput {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
+
+        let stdinPipe: Pipe?
+        if stdinData != nil {
+            let pipe = Pipe()
+            process.standardInput = pipe
+            stdinPipe = pipe
+        } else {
+            process.standardInput = FileHandle.nullDevice
+            stdinPipe = nil
+        }
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
@@ -50,6 +65,12 @@ struct ProcessRunner: Sendable {
         process.standardError = stderrPipe
 
         try process.run()
+
+        if let stdinPipe, let stdinData {
+            try? stdinPipe.fileHandleForReading.close()
+            try? stdinPipe.fileHandleForWriting.write(contentsOf: stdinData)
+            try? stdinPipe.fileHandleForWriting.close()
+        }
 
         // Ensure the parent's copies of the write ends are closed so reading sees EOF cleanly.
         try? stdoutPipe.fileHandleForWriting.close()

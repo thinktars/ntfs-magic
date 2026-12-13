@@ -16,6 +16,19 @@ public enum NTFS3GErrorClassifier {
             return .userCancelled
         }
 
+        if lower.contains("incorrect password")
+            || lower.contains("sorry, try again")
+            || lower.contains("a password is required") {
+            return .authenticationFailed
+        }
+
+        // macOS TCC returns EPERM ("Operation not permitted") when opening /dev/disk*
+        // without Full Disk Access, and ntfs-3g ALSO prints its generic "unsafe state /
+        // hibernation or fast restarting" message for EPERM. Check EPERM first!
+        if lower.contains("operation not permitted") {
+            return .fullDiskAccessRequired(detail: trimmed)
+        }
+
         if lower.contains("hibernated")
             || lower.contains("metadata kept in windows cache")
             || lower.contains("unclean file system")

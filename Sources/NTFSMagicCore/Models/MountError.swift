@@ -2,6 +2,8 @@ import Foundation
 
 public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
     case userCancelled
+    case authenticationFailed
+    case fullDiskAccessRequired(detail: String = "")
     case ntfs3gNotInstalled
     case fuseBackendUnavailable(FUSEBackend)
     case fskitExtensionDisabled(detail: String)
@@ -19,6 +21,10 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
         switch self {
         case .userCancelled:
             return "Cancelled"
+        case .authenticationFailed:
+            return "Incorrect Administrator Password"
+        case .fullDiskAccessRequired:
+            return "Full Disk Access Required"
         case .ntfs3gNotInstalled:
             return "ntfs-3g Not Installed"
         case .fuseBackendUnavailable(let backend):
@@ -40,6 +46,10 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
         switch self {
         case .userCancelled:
             return "Administrator authorization was cancelled."
+        case .authenticationFailed:
+            return "The administrator password was not accepted. Please try again."
+        case .fullDiskAccessRequired:
+            return "macOS blocked access to the raw disk device (Operation not permitted). Grant Full Disk Access to NTFS Magic in System Settings → Privacy & Security → Full Disk Access, then quit and reopen NTFS Magic."
         case .ntfs3gNotInstalled:
             return "Install ntfs-3g via Homebrew to enable NTFS write access: \(DependencyStatus.homebrewInstallCommand)"
         case .fuseBackendUnavailable(let backend):
@@ -63,13 +73,15 @@ public enum MountError: Error, Sendable, Equatable, Hashable, LocalizedError {
 
     public var rawOutput: String? {
         switch self {
-        case .fskitExtensionDisabled(let detail),
+        case .fullDiskAccessRequired(let detail),
+             .fskitExtensionDisabled(let detail),
              .windowsHibernatedOrDirty(_, let detail),
              .volumeBusy(_, let detail),
              .commandFailed(_, let detail):
             let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         case .userCancelled,
+             .authenticationFailed,
              .ntfs3gNotInstalled,
              .fuseBackendUnavailable,
              .invalidDeviceIdentifier:

@@ -167,6 +167,20 @@ struct ContentView: View {
             }
 
             HStack(spacing: 8) {
+                if case .fullDiskAccessRequired = error {
+                    Button("Open Full Disk Access Settings") {
+                        openFullDiskAccessSettings()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button("Reveal App in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
                 if case .fskitExtensionDisabled = error {
                     Button("Open System Settings") {
                         openLoginItemsSettings()
@@ -262,6 +276,13 @@ struct ContentView: View {
     private func openInFinder(_ volume: NTFSVolume) {
         guard let mountPoint = volume.mountPoint else { return }
         NSWorkspace.shared.open(URL(fileURLWithPath: mountPoint))
+    }
+
+    private func openFullDiskAccessSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     private func openLoginItemsSettings() {

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import NTFSMagicCore
 
@@ -32,13 +33,15 @@ struct SystemEnvironmentChecker: EnvironmentChecking, Sendable {
             && hasFSKitExtensionBundle(fileManager: fileManager)
         let fuseTInstalled = fileManager.fileExists(atPath: Self.fuseTDylibPath)
             || fileManager.fileExists(atPath: Self.fuseTSupportPath)
+        let hasFullDiskAccess = probeFullDiskAccess()
 
         return DependencyStatus(
             ntfs3gPath: ntfs3gPath,
             macFUSEInstalled: macFUSEInstalled,
             macFUSEVersion: macFUSEVersion,
             macFUSEFSKitBundlePresent: macFUSEFSKitBundlePresent,
-            fuseTInstalled: fuseTInstalled
+            fuseTInstalled: fuseTInstalled,
+            hasFullDiskAccess: hasFullDiskAccess
         )
     }
 
@@ -94,5 +97,27 @@ struct SystemEnvironmentChecker: EnvironmentChecking, Sendable {
         return entries.contains { entry in
             entry.lowercased().hasSuffix(".appex")
         }
+    }
+
+    private func probeFullDiskAccess() -> Bool {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let probePaths = [
+            "\(home)/Library/Application Support/com.apple.TCC/TCC.db",
+            "\(home)/Library/Safari/Bookmarks.plist",
+            "\(home)/Library/Messages/chat.db"
+        ]
+
+        var sawExistingProbe = false
+        for path in probePaths {
+            let fd = Darwin.open(path, O_RDONLY)
+            if fd >= 0 {
+                Darwin.close(fd)
+                return true
+            }
+            if errno != ENOENT {
+                sawExistingProbe = true
+            }
+        }
+        return !sawExistingProbe
     }
 }
