@@ -1,22 +1,34 @@
 import DiskArbitration
 import Foundation
+import os
 
 final class DiskArbitrationMonitor: @unchecked Sendable {
     private final class CallbackContext: @unchecked Sendable {
         private let queue: DispatchQueue
         private let debounceMilliseconds: Int
         private let onChange: @Sendable () -> Void
+        private let protectedBSDNames = OSAllocatedUnfairLock(initialState: Set<String>())
         private var isActive = true
         private var pendingWorkItem: DispatchWorkItem?
 
         init(
             queue: DispatchQueue,
             debounceMilliseconds: Int,
+            initialProtectedBSDNames: Set<String>,
             onChange: @escaping @Sendable () -> Void
         ) {
             self.queue = queue
             self.debounceMilliseconds = debounceMilliseconds
             self.onChange = onChange
+            self.protectedBSDNames.withLock { $0 = initialProtectedBSDNames }
+        }
+
+        func setProtectedBSDNames(_ names: Set<String>) {
+            protectedBSDNames.withLock { $0 = names }
+        }
+
+        func shouldBlockAutoMount(bsdName: String) -> Bool {
+            protectedBSDNames.withLock { $0.contains(bsdName) }
         }
 
         func handleDiskEvent() {
@@ -55,6 +67,7 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
     private var session: DASession?
     private var callbackContext: CallbackContext?
     private var contextPointer: UnsafeMutableRawPointer?
+    private var latestProtectedBSDNames: Set<String> = []
 
     init(
         debounceMilliseconds: Int = 250,
@@ -68,6 +81,13 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
         stop()
     }
 
+    func setProtectedReadWriteBSDNames(_ bsdNames: Set<String>) {
+        queue.async { [self] in
+            latestProtectedBSDNames = bsdNames
+            callbackContext?.setProtectedBSDNames(bsdNames)
+        }
+    }
+
     func start() {
         queue.sync {
             guard session == nil else { return }
@@ -76,6 +96,7 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
             let context = CallbackContext(
                 queue: queue,
                 debounceMilliseconds: debounceMilliseconds,
+                initialProtectedBSDNames: latestProtectedBSDNames,
                 onChange: onChange
             )
             let pointer = Unmanaged.passRetained(context).toOpaque()
@@ -97,6 +118,12 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
                 nil,
                 nil,
                 Self.diskDescriptionChangedCallback,
+                pointer
+            )
+            DARegisterDiskMountApprovalCallback(
+                newSession,
+                nil,
+                Self.diskMountApprovalCallback,
                 pointer
             )
 
@@ -133,14 +160,17 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
                 unsafeBitCast(Self.diskDescriptionChangedCallback, to: UnsafeMutableRawPointer.self),
                 pointer
             )
+            DAUnregisterCallback(
+                activeSession,
+                unsafeBitCast(Self.diskMountApprovalCallback, to: UnsafeMutableRawPointer.self),
+                pointer
+            )
             DASessionSetDispatchQueue(activeSession, nil)
 
             session = nil
             callbackContext = nil
             contextPointer = nil
 
-            // Transfer manual retain back to ARC and keep the context alive through
-            // any already-enqueued blocks on the serial queue.
             let retainedContext = Unmanaged<CallbackContext>.fromOpaque(pointer).takeRetainedValue()
             queue.async {
                 _ = retainedContext
@@ -161,5 +191,23 @@ final class DiskArbitrationMonitor: @unchecked Sendable {
     private static let diskDescriptionChangedCallback: DADiskDescriptionChangedCallback = { _, _, context in
         guard let context else { return }
         Unmanaged<CallbackContext>.fromOpaque(context).takeUnretainedValue().handleDiskEvent()
+    }
+
+    private static let diskMountApprovalCallback: DADiskMountApprovalCallback = { disk, context in
+        guard let context,
+              let rawName = DADiskGetBSDName(disk) else {
+            return nil
+        }
+        let bsdName = String(cString: rawName)
+        let ctx = Unmanaged<CallbackContext>.fromOpaque(context).takeUnretainedValue()
+        guard ctx.shouldBlockAutoMount(bsdName: bsdName) else {
+            return nil
+        }
+        let dissenter = DADissenterCreate(
+            kCFAllocatorDefault,
+            DAReturn(kDAReturnBusy),
+            "Mounted read-write by NTFS Magic" as CFString
+        )
+        return Unmanaged.passRetained(dissenter)
     }
 }

@@ -32,10 +32,14 @@ final class AppCoordinator {
             options: options
         )
         self.store = volumeStore
-        self.monitor = DiskArbitrationMonitor { [weak volumeStore] in
+        let daMonitor = DiskArbitrationMonitor { [weak volumeStore] in
             Task { @MainActor in
                 await volumeStore?.refresh()
             }
+        }
+        self.monitor = daMonitor
+        volumeStore.onProtectedBSDNamesChanged = { [weak daMonitor] protectedNames in
+            daMonitor?.setProtectedReadWriteBSDNames(protectedNames)
         }
     }
 

@@ -13,6 +13,15 @@ public final class VolumeStore {
     public private(set) var logs: [LogEntry] = []
 
     public var options: MountOptions
+    public var onProtectedBSDNamesChanged: (@MainActor (Set<String>) -> Void)?
+
+    public var protectedReadWriteBSDNames: Set<String> {
+        Set(
+            volumes
+                .filter { $0.mountState == .readWrite && !activeOperations.contains($0.bsdName) }
+                .map(\.bsdName)
+        )
+    }
 
     private let discovery: any DiskDiscovering
     private let mountController: any MountControlling
@@ -56,6 +65,7 @@ public final class VolumeStore {
         do {
             let discovered = try await discovery.discoverVolumes()
             volumes = Self.sortVolumes(discovered)
+            notifyProtectedBSDNamesChanged()
         } catch {
             let mountError = Self.asMountError(error)
             if !mountError.isSilentCancellation {
@@ -138,7 +148,11 @@ public final class VolumeStore {
     public func mountReadOnly(_ volume: NTFSVolume) async {
         guard !activeOperations.contains(volume.bsdName) else { return }
         activeOperations.insert(volume.bsdName)
-        defer { activeOperations.remove(volume.bsdName) }
+        notifyProtectedBSDNamesChanged()
+        defer {
+            activeOperations.remove(volume.bsdName)
+            notifyProtectedBSDNamesChanged()
+        }
 
         lastError = nil
         lastErrorVolume = nil
@@ -159,7 +173,11 @@ public final class VolumeStore {
     public func eject(_ volume: NTFSVolume) async {
         guard !activeOperations.contains(volume.bsdName) else { return }
         activeOperations.insert(volume.bsdName)
-        defer { activeOperations.remove(volume.bsdName) }
+        notifyProtectedBSDNamesChanged()
+        defer {
+            activeOperations.remove(volume.bsdName)
+            notifyProtectedBSDNamesChanged()
+        }
 
         lastError = nil
         lastErrorVolume = nil
@@ -212,7 +230,12 @@ public final class VolumeStore {
 
         if let discovered = try? await discovery.discoverVolumes() {
             volumes = Self.sortVolumes(discovered)
+            notifyProtectedBSDNamesChanged()
         }
+    }
+
+    private func notifyProtectedBSDNamesChanged() {
+        onProtectedBSDNamesChanged?(protectedReadWriteBSDNames)
     }
 
     private func appendLog(level: LogEntry.Level, title: String, detail: String = "") {

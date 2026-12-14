@@ -176,18 +176,62 @@ struct SystemMountController: MountControlling, Sendable {
             throw MountError.invalidDeviceIdentifier(volume.parentWholeDisk)
         }
 
-        // Unmount user-space FSKit mount point first so diskutil eject succeeds without sudo.
+        // Collect all mount points associated with this volume: the active FSKit mount point,
+        // the canonical /Volumes/<volumeName> path (in case a duplicate RO mount shadowed it),
+        // and the raw physical device node.
+        var mountPointsToUnmount: [String] = []
         if let mountPoint = volume.mountPoint, !mountPoint.isEmpty {
-            _ = try? await processRunner.run(
-                executablePath: "/sbin/umount",
-                arguments: [mountPoint]
-            )
+            mountPointsToUnmount.append(mountPoint)
+        }
+        let canonicalPath = "/Volumes/\(volume.volumeName)"
+        if !mountPointsToUnmount.contains(canonicalPath) {
+            mountPointsToUnmount.append(canonicalPath)
         }
 
-        let ejectResult = try await processRunner.run(
+        var unmountedAny = false
+        for mp in mountPointsToUnmount {
+            let du = try? await processRunner.run(
+                executablePath: "/usr/sbin/diskutil",
+                arguments: ["unmount", mp]
+            )
+            if du?.exitCode == 0 {
+                unmountedAny = true
+                continue
+            }
+            let um = try? await processRunner.run(
+                executablePath: "/sbin/umount",
+                arguments: [mp]
+            )
+            if um?.exitCode == 0 {
+                unmountedAny = true
+            }
+        }
+
+        // Also unmount any duplicate read-only mount directly on the physical device node.
+        let devUnmount = try? await processRunner.run(
+            executablePath: "/usr/sbin/diskutil",
+            arguments: ["unmount", volume.deviceNode]
+        )
+        if devUnmount?.exitCode == 0 {
+            unmountedAny = true
+        }
+
+        // Allow ntfs-3g-fskit time to flush dirty NTFS buffers and close /dev/fd/3 before ejecting.
+        if unmountedAny {
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+
+        var ejectResult = try await processRunner.run(
             executablePath: "/usr/sbin/diskutil",
             arguments: ["eject", volume.parentWholeDisk]
         )
+        for _ in 0..<3 where ejectResult.exitCode != 0 {
+            try? await Task.sleep(for: .milliseconds(500))
+            ejectResult = try await processRunner.run(
+                executablePath: "/usr/sbin/diskutil",
+                arguments: ["eject", volume.parentWholeDisk]
+            )
+        }
 
         if ejectResult.exitCode == 0 {
             return CommandOutcome(

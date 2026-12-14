@@ -26,6 +26,21 @@ public enum MountTableParser {
         volumeName: String?,
         in entries: [ActiveMountEntry]
     ) -> ActiveMountEntry? {
+        // Under macFUSE FSKit, macOS may auto-mount the raw physical device read-only
+        // alongside the active writable FUSE virtual volume. Prefer an active writable
+        // FUSE mount matching the volume's /Volumes/<name> path over a duplicate RO ntfs mount.
+        if let volumeName = volumeName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !volumeName.isEmpty {
+            let expectedPath = normalizedPath("/Volumes/\(volumeName)")
+            if let writableFUSE = entries.first(where: {
+                !$0.isReadOnly
+                    && normalizedPath($0.mountPoint) == expectedPath
+                    && isFUSEFilesystem($0.filesystemType)
+            }) {
+                return writableFUSE
+            }
+        }
+
         if !deviceNode.isEmpty,
            let directMatch = entries.first(where: { $0.deviceFrom == deviceNode }) {
             return directMatch
@@ -55,6 +70,15 @@ public enum MountTableParser {
     public static func mountState(for entry: ActiveMountEntry?) -> MountState {
         guard let entry else { return .unmounted }
         return entry.isReadOnly ? .readOnly : .readWrite
+    }
+
+    internal static func isFUSEFilesystem(_ fsType: String) -> Bool {
+        let lower = fsType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+        return lower.contains("fuse")
+            || lower.contains("fskit")
+            || lower == "nfs"
+            || lower.hasPrefix("nfs")
     }
 
     internal static func isNTFSOrFUSEFilesystem(_ fsType: String) -> Bool {

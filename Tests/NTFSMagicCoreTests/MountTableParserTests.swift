@@ -145,4 +145,30 @@ struct MountTableParserTests {
         #expect(MountTableParser.mountState(for: ro) == .readOnly)
         #expect(MountTableParser.mountState(for: rw) == .readWrite)
     }
+
+    @Test("Prefers active writable macFUSE mount over a duplicate macOS read-only ntfs mount")
+    func prefersWritableFUSEOverDuplicateReadOnlyNTFS() {
+        let duplicateRO = ActiveMountEntry(
+            deviceFrom: "/dev/disk13s2",
+            mountPoint: "/Volumes/Seagate Backup Plus Drive 1",
+            filesystemType: "ntfs",
+            isReadOnly: true
+        )
+        let activeFUSERW = ActiveMountEntry(
+            deviceFrom: "/dev/disk8s1",
+            mountPoint: "/Volumes/Seagate Backup Plus Drive",
+            filesystemType: "macfuse",
+            isReadOnly: false
+        )
+
+        let match = MountTableParser.matchMount(
+            forDeviceNode: "/dev/disk13s2",
+            diskutilMountPoint: "/Volumes/Seagate Backup Plus Drive 1",
+            volumeName: "Seagate Backup Plus Drive",
+            in: [duplicateRO, activeFUSERW]
+        )
+
+        #expect(match == activeFUSERW)
+        #expect(MountTableParser.mountState(for: match) == .readWrite)
+    }
 }
