@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="NTFS Magic — Native macOS NTFS Read & Write App Preview" width="100%" />
+</p>
+
 # NTFS Magic
 
-A lightweight, native macOS desktop app (inspired by [NTFSTool](https://github.com/ntfstool/ntfstool)) for safe, one-click read/write access to Windows (NTFS) drives on modern macOS (Apple Silicon & Intel) — with **no kernel extensions**, **no Reduced Security mode**, and **no paid Apple Developer FSKit provisioning profile** required.
+**Your drive. Your files.** A lightweight, native macOS desktop app (inspired by [NTFSTool](https://github.com/ntfstool/ntfstool)) for safe, one-click read/write access to Windows (NTFS) drives on modern macOS (Apple Silicon & Intel) — with **no kernel extensions**, **no Reduced Security mode**, and **no paid Apple Developer FSKit provisioning profile** required.
 
 ## Features
 
