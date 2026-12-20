@@ -10,41 +10,58 @@ struct VolumeCardView: View {
     let onShowInFinder: () -> Void
     let onEject: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 14) {
             headerRow
             capacitySection
-            metadataRow
             actionsRow
         }
-        .padding(14)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.quinary)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(BrandTheme.cardBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.separator.opacity(0.6), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(BrandTheme.cardBorder, lineWidth: 1)
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.045),
+            radius: colorScheme == .dark ? 8 : 10,
+            y: 3
         )
     }
 
     private var headerRow: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(statusAccentColor.opacity(0.14))
-                    .frame(width: 34, height: 34)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(statusSurfaceColor)
+                    .frame(width: 40, height: 40)
 
                 Image(systemName: driveIconName)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(statusAccentColor)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(statusForegroundColor)
             }
 
-            Text(volume.volumeName)
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(volume.volumeName)
+                    .font(.system(size: 17, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(BrandTheme.inkPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Text(metadataLine)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(BrandTheme.inkSecondary.opacity(0.85))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(metadataLine)
+            }
 
             Spacer(minLength: 8)
 
@@ -55,47 +72,58 @@ struct VolumeCardView: View {
     @ViewBuilder
     private var statusPill: some View {
         if isBusy {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.mini)
                 Text("Working…")
-                    .font(.caption.weight(.medium))
+                    .font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .foregroundStyle(BrandTheme.inkSecondary)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
             .background(
                 Capsule(style: .continuous)
-                    .fill(.secondary.opacity(0.14))
+                    .fill(BrandTheme.trackBackground)
             )
         } else {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Circle()
-                    .fill(statusAccentColor)
-                    .frame(width: 6, height: 6)
-                Text(volume.mountState.displayTitle)
-                    .font(.caption.weight(.medium))
+                    .fill(statusDotColor)
+                    .frame(width: 6.5, height: 6.5)
+                Text(statusDisplayTitle)
+                    .font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(statusAccentColor)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .foregroundStyle(statusForegroundColor)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
             .background(
                 Capsule(style: .continuous)
-                    .fill(statusAccentColor.opacity(0.14))
+                    .fill(statusSurfaceColor)
             )
             .overlay(
                 Capsule(style: .continuous)
-                    .strokeBorder(statusAccentColor.opacity(0.28), lineWidth: 0.75)
+                    .strokeBorder(statusForegroundColor.opacity(0.24), lineWidth: 0.75)
             )
         }
     }
 
     private var capacitySection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ProgressView(value: volume.usedFraction ?? 0, total: 1.0)
-                .progressViewStyle(.linear)
-                .tint(capacityTint)
-                .opacity(volume.usedFraction == nil ? 0.35 : 1.0)
+        VStack(alignment: .leading, spacing: 7) {
+            GeometryReader { proxy in
+                let fraction = min(max(volume.usedFraction ?? 0, 0), 1)
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(BrandTheme.trackBackground)
+
+                    if volume.usedFraction != nil {
+                        Capsule(style: .continuous)
+                            .fill(capacityTint)
+                            .frame(width: max(fraction > 0 ? 8 : 0, proxy.size.width * fraction))
+                    }
+                }
+            }
+            .frame(height: 8)
+            .opacity(volume.usedFraction == nil ? 0.45 : 1.0)
 
             Text(
                 ByteCountFormatting.capacitySummary(
@@ -104,41 +132,32 @@ struct VolumeCardView: View {
                     freeBytes: volume.freeBytes
                 )
             )
-            .font(.caption)
+            .font(.system(size: 12.5))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(BrandTheme.inkSecondary)
         }
     }
 
-    private var metadataRow: some View {
-        Text(metadataLine)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .help(metadataLine)
-    }
-
     private var actionsRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             if volume.mountState == .readWrite {
                 Button(action: onShowInFinder) {
                     Label("Show in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(BrandPrimaryButtonStyle())
                 .disabled(isBusy || volume.mountPoint == nil)
             } else {
                 Button(action: onMountReadWrite) {
-                    Label("Mount Read-Write", systemImage: "lock.open")
+                    Label("Enable Read & Write", systemImage: "lock.open")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(BrandPrimaryButtonStyle())
                 .disabled(isBusy)
             }
 
             Button(action: onEject) {
                 Label("Eject", systemImage: "eject")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(BrandSecondaryButtonStyle())
             .disabled(isBusy || !volume.isEjectable)
 
             Spacer(minLength: 8)
@@ -176,8 +195,8 @@ struct VolumeCardView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 17))
+                    .foregroundStyle(BrandTheme.inkSecondary)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
             }
@@ -187,6 +206,7 @@ struct VolumeCardView: View {
             .help("More Actions")
             .accessibilityLabel("More Actions for \(volume.volumeName)")
         }
+        .padding(.top, 2)
     }
 
     private var driveIconName: String {
@@ -195,36 +215,72 @@ struct VolumeCardView: View {
         }
         switch volume.mountState {
         case .readWrite:
-            return "externaldrive.fill.badge.checkmark"
+            return "externaldrive.badge.checkmark"
         case .readOnly:
-            return "externaldrive.fill"
+            return "externaldrive"
         case .unmounted:
             return "externaldrive"
         }
     }
 
-    private var statusAccentColor: Color {
+    private var statusDisplayTitle: String {
         switch volume.mountState {
         case .readWrite:
-            return .green
+            return "Read & Write"
         case .readOnly:
-            return .orange
+            return "Read-Only"
         case .unmounted:
-            return .secondary
+            return "Unmounted"
+        }
+    }
+
+    private var statusForegroundColor: Color {
+        switch volume.mountState {
+        case .readWrite:
+            return BrandTheme.emerald
+        case .readOnly:
+            return BrandTheme.amber
+        case .unmounted:
+            return BrandTheme.inkSecondary
+        }
+    }
+
+    private var statusDotColor: Color {
+        switch volume.mountState {
+        case .readWrite:
+            return BrandTheme.emerald
+        case .readOnly:
+            return BrandTheme.amberBar
+        case .unmounted:
+            return BrandTheme.inkSecondary
+        }
+    }
+
+    private var statusSurfaceColor: Color {
+        switch volume.mountState {
+        case .readWrite:
+            return BrandTheme.emeraldSurface
+        case .readOnly:
+            return BrandTheme.amberSurface
+        case .unmounted:
+            return BrandTheme.trackBackground
         }
     }
 
     private var capacityTint: Color {
         guard let fraction = volume.usedFraction else {
-            return .secondary
+            return BrandTheme.inkSecondary
         }
         if fraction >= 0.9 {
             return .red
         }
-        if fraction >= 0.8 {
-            return .orange
+        if volume.mountState == .readWrite {
+            return BrandTheme.emerald
         }
-        return .accentColor
+        if volume.mountState == .readOnly {
+            return BrandTheme.amberBar
+        }
+        return BrandTheme.cobalt
     }
 
     private var metadataLine: String {

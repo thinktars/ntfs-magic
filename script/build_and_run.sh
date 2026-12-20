@@ -70,6 +70,12 @@ if [ -f "$ICON_SRC" ]; then
   <string>AppIcon</string>"
 fi
 
+# Bundle custom brand fonts (e.g. GeistPixel.ttf) inside Contents/Resources/Fonts
+if [ -d "$ROOT_DIR/Resources/Fonts" ]; then
+  mkdir -p "$APP_RESOURCES/Fonts"
+  cp "$ROOT_DIR/Resources/Fonts/"*.ttf "$APP_RESOURCES/Fonts/" 2>/dev/null || true
+fi
+
 cat >"$INFO_PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

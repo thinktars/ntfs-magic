@@ -30,19 +30,27 @@ struct ContentView: View {
                         errorBanner(for: error)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
                 .padding(.bottom, 4)
             }
 
             mainContent
 
             Divider()
+                .overlay(BrandTheme.cardBorder)
 
             footerBar
         }
-        .frame(minWidth: 480, minHeight: 380)
+        .background(BrandTheme.canvasBackground)
+        .frame(minWidth: 500, minHeight: 380)
+        .navigationTitle("")
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                BrandWordmarkView(size: 16)
+                    .padding(.leading, 2)
+            }
+
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
                     Task { await store.refresh() }
@@ -69,6 +77,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $isShowingLogSheet) {
             LogSheetView(store: store)
+                .tint(BrandTheme.cobalt)
         }
         .confirmationDialog(
             "Clear Dirty NTFS State?",
@@ -93,20 +102,46 @@ struct ContentView: View {
     @ViewBuilder
     private var mainContent: some View {
         if store.volumes.isEmpty {
-            ContentUnavailableView {
-                Label("No NTFS Volumes Connected", systemImage: "externaldrive")
-            } description: {
-                Text("Connect an external NTFS drive and it will appear here automatically.")
-            } actions: {
+            VStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(BrandTheme.cardBackground)
+                        .frame(width: 60, height: 60)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(BrandTheme.cardBorder, lineWidth: 1)
+                        )
+                        .shadow(color: Color.black.opacity(0.05), radius: 10, y: 4)
+
+                    Image(systemName: "externaldrive")
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(BrandTheme.cobalt)
+                }
+
+                VStack(spacing: 6) {
+                    Text("No Windows Drives Connected")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(BrandTheme.inkPrimary)
+
+                    Text("Plug in an external NTFS drive and it will appear here automatically.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(BrandTheme.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 320)
+                }
+
                 Button("Refresh Drives") {
                     Task { await store.refresh() }
                 }
+                .buttonStyle(BrandSecondaryButtonStyle())
                 .disabled(store.isRefreshing)
+                .padding(.top, 2)
             }
+            .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 14) {
                     ForEach(store.volumes) { volume in
                         VolumeCardView(
                             volume: volume,
@@ -126,7 +161,7 @@ struct ContentView: View {
                         )
                     }
                 }
-                .padding(16)
+                .padding(18)
             }
         }
     }
@@ -223,27 +258,35 @@ struct ContentView: View {
                 .controlSize(.small)
             }
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.red.opacity(0.10))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.red.opacity(0.09))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.red.opacity(0.28), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.red.opacity(0.24), lineWidth: 1)
         )
     }
 
     private var footerBar: some View {
         HStack(spacing: 8) {
             Circle()
-                .fill(needsSetupBanner ? Color.orange : Color.green)
+                .fill(needsSetupBanner ? BrandTheme.amberBar : BrandTheme.emerald)
                 .frame(width: 7, height: 7)
 
+            Text(needsSetupBanner ? "Setup Needed" : "Ready")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(BrandTheme.inkSecondary)
+
+            Text("·")
+                .font(.system(size: 12))
+                .foregroundStyle(BrandTheme.inkSecondary.opacity(0.55))
+
             Text(store.options.backend.shortName)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(BrandTheme.inkSecondary.opacity(0.85))
 
             Spacer()
 
@@ -253,23 +296,23 @@ struct ContentView: View {
             }
 
             Text(volumeCountSummary)
-                .font(.caption)
+                .font(.system(size: 12))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(BrandTheme.inkSecondary)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(BrandTheme.barBackground)
     }
 
     private var volumeCountSummary: String {
         switch store.volumes.count {
         case 0:
-            return "No NTFS volumes"
+            return "No drives connected"
         case 1:
-            return "1 NTFS volume"
+            return "1 drive connected"
         case let count:
-            return "\(count) NTFS volumes"
+            return "\(count) drives connected"
         }
     }
 

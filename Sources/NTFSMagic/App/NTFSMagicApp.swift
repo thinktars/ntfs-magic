@@ -57,14 +57,19 @@ struct NTFSMagicApp: App {
     @State private var coordinator = AppCoordinator()
     @AppStorage("showMenuBarExtra") private var showMenuBarExtra: Bool = true
 
+    init() {
+        BrandTheme.registerFonts()
+    }
+
     var body: some Scene {
         WindowGroup("NTFS Magic", id: "main") {
             ContentView(store: coordinator.store)
+                .tint(BrandTheme.cobalt)
                 .task {
                     await coordinator.startIfNeeded()
                 }
         }
-        .defaultSize(width: 560, height: 500)
+        .defaultSize(width: 560, height: 460)
         .commands {
             CommandGroup(replacing: .newItem) {}
         }
@@ -78,6 +83,7 @@ struct NTFSMagicApp: App {
 
         Settings {
             SettingsView(store: coordinator.store)
+                .tint(BrandTheme.cobalt)
         }
     }
 }

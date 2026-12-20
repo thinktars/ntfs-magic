@@ -47,12 +47,12 @@ struct SetupBannerView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.orange.opacity(0.10))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(BrandTheme.amberSurface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.28), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(BrandTheme.amber.opacity(0.24), lineWidth: 1)
         )
         .onDisappear {
             resetCopyTask?.cancel()
@@ -64,7 +64,7 @@ struct SetupBannerView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.shield.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(BrandTheme.amber)
                     .imageScale(.medium)
                     .padding(.top, 1)
 
