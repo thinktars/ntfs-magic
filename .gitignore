@@ -6,7 +6,9 @@ Resources/bin/
 *.xcodeproj
 .DS_Store
 
-# Local signing, bundle IDs, and release artifacts (never commit)
+# Local media/video workspace, secrets, signing, and release artifacts (never commit)
+videos/
+.env
 signing.local.env
 *.local.env
 .env.local
