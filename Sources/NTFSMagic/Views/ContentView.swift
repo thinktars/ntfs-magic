@@ -46,10 +46,7 @@ struct ContentView: View {
         .frame(minWidth: 500, minHeight: 380)
         .navigationTitle("")
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                BrandWordmarkView(size: 16)
-                    .padding(.leading, 2)
-            }
+            brandToolbarItem
 
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
@@ -96,6 +93,22 @@ struct ContentView: View {
             }
         } message: { volume in
             Text("This runs ntfsfix -d and mounts \(volume.volumeName) with remove_hiberfile. It is safe for external data drives, but discards any saved Windows hibernation state on a Windows boot drive.")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var brandToolbarItem: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) {
+                BrandWordmarkView(size: 16)
+                    .padding(.leading, 2)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .navigation) {
+                BrandWordmarkView(size: 16)
+                    .padding(.leading, 2)
+            }
         }
     }
 
